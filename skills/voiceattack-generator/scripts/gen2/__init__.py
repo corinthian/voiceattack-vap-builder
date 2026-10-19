@@ -1,6 +1,6 @@
 """gen2 — VoiceAttack profile encoder (Generator Refactor Plan, 2.1 line).
 
-Consumes normative schema-v1.1 JSON (the decoder's frozen output contract,
+Consumes normative schema-v1.2 JSON (the decoder's frozen output contract,
 skills/voiceattack-decoder/docs/V2_JSON_Schema.md) and emits a VoiceAttack-importable
 XML .vap. Top-tier component per the 2026-07-12 architecture ruling: depends ONLY on
 schema/vap_capability_dictionary.json + stdlib — never on decoder code. The decoder

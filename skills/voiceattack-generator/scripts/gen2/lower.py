@@ -1,4 +1,4 @@
-"""Lowering layer (plan W4): simple authoring format -> schema-v1.1 model.
+"""Lowering layer (plan W4): simple authoring format -> schema-v1.2 model.
 
 One pipeline, two doors (plan §3): simple JSON enters here and lowers to the same model
 `schema_input.parse` produces from decoded JSON; `emit_profile` is the single dumb
