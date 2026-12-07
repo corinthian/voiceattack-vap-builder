@@ -9,13 +9,13 @@ VoiceAttack profile tools - accessibility utilities for creating and analyzing V
 1. **Generator**: JSON → VAP (create profiles from simple definitions)
 2. **Decoder**: Binary VAP → XML + JSON (reverse-engineer existing profiles)
 
-**Current state (2.1.2 line, `main`):**
+**Current state (2.2.0 line, `main`):**
 
-- `gen2` (`skills/voiceattack-generator/scripts/gen2/`, stdlib-only, dictionary-driven) is the generator. `python3 -m gen2` auto-detects the simple authoring format vs schema-v1.2 JSON. The overloaded-trigger idiom lowers to a `{LASTSPOKENCMD}` dispatch chain, collision-checked by exhaustive utterance simulation. `vap_generator.py` is deprecated, soak-only (still backs the audit's key/mouse tables).
-- Decoder V2 (`scripts/vap2/`, stdlib-only object-walk) decodes binary and XML profiles into normative JSON (schema v1.2, frozen — `docs/V2_JSON_Schema.md`). `decode(encode(decode(x))) == decode(x)` is a repo-level gate in `tests/integration/`.
-- Emit coverage: keys/mouse/Pause/Say, SetDecimal/Write/conditionals, TextSet/BooleanSet/IntSet/QuickInput, SetClipboard, Launch, the five parameterless dictation/listening types, f13–f24, and variable-duration PressKey (`durationVariable`; XML `Y=1` + `ConditionSetName`, binary `m[12]`/`m[15]`). All VoiceAttack-import-verified.
+- `gen2` (`skills/voiceattack-generator/scripts/gen2/`, stdlib-only, dictionary-driven) is the generator. `python3 -m gen2` auto-detects the simple authoring format vs schema-v1.3 JSON. The overloaded-trigger idiom lowers to a `{LASTSPOKENCMD}` dispatch chain, collision-checked by exhaustive utterance simulation. `vap_generator.py` is deprecated, soak-only (still backs the audit's key/mouse tables).
+- Decoder V2 (`scripts/vap2/`, stdlib-only object-walk) decodes binary and XML profiles into normative JSON (schema v1.3, frozen — `docs/V2_JSON_Schema.md`). `decode(encode(decode(x))) == decode(x)` is a repo-level gate in `tests/integration/`.
+- Emit coverage: keys/mouse/Pause/Say, SetDecimal/Write/conditionals, TextSet/BooleanSet/IntSet/QuickInput, SetClipboard, Launch, the five parameterless dictation/listening types, f13–f24, and variable-duration PressKey (`durationVariable`; XML `Y=1` + `ConditionSetName`, binary `m[12]`/`m[15]`). SetDate (43, XML `DateSet`) and WriteToFile (44, XML `WriteText`), added 2.2.0 from the write-date-time XML/binary export pair. All VoiceAttack-import-verified (SetDate/WriteToFile 2026-12-07: import, re-export and file write with resolved tokens). SetDate emits modes 0 (local, default) and 1 (UTC); WriteToFile emits append only; other modes refuse loudly.
 - Deferred: ExecuteCommand/KillCommand (by-GUID), PauseVariable/ExitCommand, SoundFile (code 14; PlaySound=35 is wrong), While-loops, animated mouse-move (DecimalContext2 timing + steps/ease flags).
-- Dictionary 0.5.0. Both name loaders resolve it by a two-candidate search (repo position first, then `<skill dir>/schema/`), with `VAP_DICTIONARY_PATH` as the escape hatch. An explicit path or a set-but-missing env var raises; it never falls through to a different dictionary. Each package carries its own `DictionaryNotFound`.
+- Dictionary 0.6.0. Both name loaders resolve it by a two-candidate search (repo position first, then `<skill dir>/schema/`), with `VAP_DICTIONARY_PATH` as the escape hatch. An explicit path or a set-but-missing env var raises; it never falls through to a different dictionary. Each package carries its own `DictionaryNotFound`.
 - Container input and decompression are bounded, and output writes are atomic (2.1.1 security line). Do not relax either.
 
 **Rulings that bind:**
@@ -25,14 +25,14 @@ VoiceAttack profile tools - accessibility utilities for creating and analyzing V
 - Each package defines its own `DictionaryNotFound` — no cross-imports between the generator and decoder packages.
 - The audit always checks the live v2 decoder; empty `VK_CODES`/`CONTEXT_TO_GENERATOR` or a dictionary-identity mismatch counts into `fail_count`.
 - There is no `dist/` — no build artefacts until the GitHub Actions build lands (explicit file list, no `dictionary_tools.py` inside the packages, `verify-copy` on the result). Install routes until then: `/plugin install` or `VAP_DICTIONARY_PATH`.
-- Harness: 39 integration + 66 decoder + 108 gen2 + 86 lowering tests must be green before any "harness green" claim.
+- Harness: 43 integration + 69 decoder + 108 gen2 + 95 lowering tests must be green before any "harness green" claim.
 
 ## Commands
 
 ```bash
 # Generate VAP from JSON (gen2 is the active generator as of 2.1; run from scripts/)
 cd skills/voiceattack-generator/scripts && python3 -m gen2 input.json output.vap
-# Auto-detects simple authoring format vs schema-v1.2 JSON; --no-idiom disables idiom lowering.
+# Auto-detects simple authoring format vs schema-v1.3 JSON; --no-idiom disables idiom lowering.
 # Legacy (deprecated, soak-only, fewer action types): python3 skills/voiceattack-generator/scripts/vap_generator.py input.json output.vap
 
 # Decode binary VAP — V2 (object-walk; normative JSON, gated XML with --xml)
@@ -93,6 +93,8 @@ python3 -c "import zlib; d=zlib.decompress(open('file.vap','rb').read(),-15); pr
 | `Pause` | - | `Duration` |
 | `ExecuteCommand` | command name | - |
 | `SetClipboard` | text to copy | - |
+| `DateSet` | - | `ConditionSetName` (date variable), `X` (0 = current date/time local, 1 = UTC) |
+| `WriteText` | text to write | `Context2` (file path), `Y` (1 = append); NOT `WriteToLog` |
 
 **MouseAction Context Codes:**
 
@@ -137,9 +139,9 @@ Separator: 108  Subtract: 109  Decimal: 110  Divide: 111
 - `skills/voiceattack-generator/scripts/gen2/` - Generator (`python3 -m gen2`); `vap_generator.py` beside it is deprecated, soak-only
 - `skills/voiceattack-generator/SKILL.md` - Skill instructions (includes screenshot workflow)
 - `skills/voiceattack-decoder/scripts/vap2/` - Decoder (`python3 -m vap2`); `vap_decoder.py` is the v1 flat scan, retained during soak
-- `schema/vap_capability_dictionary.json` - the single name authority (0.5.0)
+- `schema/vap_capability_dictionary.json` - the single name authority (0.6.0)
 - `skills/voiceattack-decoder/docs/VAP_Format_Specification.md` - Binary format specification (v0.2, authoritative)
-- `skills/voiceattack-decoder/docs/V2_JSON_Schema.md` - normative JSON contract (v1.2, frozen)
+- `skills/voiceattack-decoder/docs/V2_JSON_Schema.md` - normative JSON contract (v1.3, frozen)
 
 ## Directory Structure
 
@@ -189,6 +191,8 @@ Use `{"_section": "..."}` entries to organize JSON - they're ignored by generato
 | Say | text, volume (0-100), rate |
 | SetDecimal | variable, value (number) - sets a decimal variable; XML carrier inferred pending VoiceAttack import probe |
 | Write | text - writes to the VoiceAttack event LOG, not keystrokes; variable tokens like {DEC:var} work |
+| SetDate | variable, time (`"local"` default, or `"utc"`) - sets a date variable to the current date/time |
+| WriteToFile | text, path - appends text to a file (append only); `\r\n` emitted as `&#xD;` so CRLF survives |
 | BeginCondition | condition (required) - opens an if block |
 | ElseIf | condition (required) - else-if branch |
 | Else | (no parameters) - else branch |
@@ -246,9 +250,9 @@ Press multiple keys simultaneously using a single PressKey with left/right modif
 1. Generate (from `skills/voiceattack-generator/scripts`): `python3 -m gen2 input.json output.vap`
 2. Validate XML: `xmllint --noout output.vap`
 3. Run the harness, from the repo root:
-   - `python3 -m unittest discover -s tests/integration` (39, fixpoint gate)
-   - `python3 -m unittest discover -s skills/voiceattack-decoder/tests` (66)
-   - `python3 -m unittest discover -s skills/voiceattack-generator/tests` (194 = gen2 108 + lowering 86)
+   - `python3 -m unittest discover -s tests/integration -t .` (43, fixpoint gate)
+   - `python3 -m unittest discover -s skills/voiceattack-decoder/tests` (69)
+   - `python3 -m unittest discover -s skills/voiceattack-generator/tests` (203 = gen2 108 + lowering 95)
 4. Import into VoiceAttack (File → Import Profile) and exercise the commands — the import is the only proof a carrier is right.
 
 ## Screenshot Workflow

@@ -253,13 +253,16 @@ The ActionType is member m[2] — an integer code per action type, mapped by cor
 | 23 | Write | 63 | Else If (compare) |
 | 24 | SetClipboard | 64 | Exit Command |
 | 25 | Start Dictation Mode | 67 | KeyToggle |
-| 26 | Stop Dictation Mode | | |
+| 26 | Stop Dictation Mode | 43 | Set Date (XML `DateSet`) |
+| | | 44 | Write Text to File (XML `WriteText`) |
 
 All CSV-confirmed or Probe-B-confirmed [SOLID] (3, 13, 24, 25, 26, 27, 50, 51 are Probe B closures, all self-labeling and object-walk verified — see §9.4). Codes 19 / 63 / 30 carry a compare (read operator m[20], type m[24], operands); 20 / 29 / 31 are block-structure actions with no operand. **XML `<ActionType>` strings for 19 / 63 / 29 / 20** [SOLID, real VoiceAttack XML exports: mandiant/IDA_Pro_VoiceAttack_profile, Penecruz/VAICOM-Community; 2026-07-11]: `ConditionStart` / `ConditionElseIf` / `ConditionElse` / `ConditionEnd` (see §5 XML-input naming hazard for the accompanying field-name corrections). 62 (Pause Variable, `[{DEC:x}]` seconds) is distinct from fixed Pause 2. **KeyDown / KeyUp / KeyToggle are distinct ActionTypes (8 / 9 / 67), not a subtype member** — closure item 2. This SUPERSEDES the flat-scan note that "`01 00 00 00` = ActionType 1 = PressKey": that `01` is m[5]'s KeyCodes count=1; PressKey's code is 0. [SOLID]
 
 **24 = SetClipboard, not "paste dictation."** v0.2's PLAUSIBLE attribution of code 24 to a "paste dictation" action is REFUTED by Probe B: 24's only observed field is m[6] (text — `'clip-marker'` on the `clip test` command). "Paste Dictation" does not exist as an action in VoiceAttack 2 — confirmed in-profile: when the Probe B dictation sweep attempted to build it, VoiceAttack recorded a SetClipboard action (code 24) whose m[6] text reads `"No such action as 'Paste dictation'"` (a manual annotation Richard left when the UI offered no such action), NOT an actual PasteDictation action. Any decoder/dictionary reference to a PasteDictation ActionType is stale. [SOLID — Probe B]
 
 25/26/27 are Start Dictation Mode / Stop Dictation Mode / Clear Dictation Buffer, promoted from v0.2's PLAUSIBLE to SOLID: Probe B's `dictation set` command built all three (plus 50/51) in sequence and every code lines up with its command-phrase intent. 25 additionally carries a flag: `m[11]=1` on the probe's "Start Dictation Mode (Clearing Dictation Buffer)" build — read as a clear-buffer-first flag, single sample. [SOLID for the code; PLAUSIBLE for the m[11] flag meaning — single sample]
+
+**43 = Set Date, 44 = Write Text to File** [SOLID for the codes and carriers — write-date-time XML/binary export pair, VA 2.2.0.0, 2026-12-07]. 43: target variable `m[15]` (XML `ConditionSetName`), value-source mode `m[11]` (XML `X`; 0 = current date/time local, 1 = UTC — one sample each; the local twin in the Date Write File Test re-export differs from the UTC action in `m[11]` alone); `m[27]`/`m[28]` (12-byte DateTime slots, XML `DateContext1/2`) read the .NET default and are unbound. 44: text `m[6]` (XML `Context`), file path `m[7]` (XML `Context2`), write mode `m[12]` (XML `Y`; 1 = append, PLAUSIBLE — single sample, caption-labelled). 44 is distinct from Write (23, XML `WriteToLog`).
 
 50/51 = Start / Stop VoiceAttack Listening, the last previously-unlabeled census codes, closed by Probe B's `dictation set` command (built first in the sequence, before the dictation-mode actions). Neither carries any populated field beyond the shared envelope constants — no operand layout to decode. [SOLID]
 

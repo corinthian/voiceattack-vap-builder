@@ -1390,6 +1390,68 @@ class BinaryVariableDurationPressTest(unittest.TestCase):
         self.assertEqual({a["duration"] for a in actions}, {0.0})
 
 
+
+class DateWriteFilePairTest(unittest.TestCase):
+    """SetDate (43, XML DateSet) and WriteToFile (44, XML WriteText): the VA 2.2.0.0
+    write-date-time export pair (2026-12-07), same profile saved as XML and binary. The
+    binary and XML decodes must bind identical records — the pair is the proof of the
+    m[15]/m[11] and m[6]/m[7]/m[12] carrier map."""
+
+    XML = "write date-time-Profile.vap"
+    BIN = "write date-time-Profile-bin.vap"
+    _STRIP = {"offset", "head", "guid", "source"}
+
+    def _norm(self, a):
+        out = {k: v for k, v in a.items() if k not in self._STRIP}
+        out["actionType"] = {k: v for k, v in out["actionType"].items() if k != "confidence"}
+        return out
+
+    def test_binary_xml_parity(self):
+        require(self.XML)
+        require(self.BIN)
+        xa = [self._norm(a) for a in decode(self.XML)["commands"][0]["actions"]]
+        ba = [self._norm(a) for a in decode(self.BIN)["commands"][0]["actions"]]
+        self.assertEqual(xa, ba)
+        self.assertEqual(len(xa), 2)
+
+    def test_bound_fields(self):
+        require(self.BIN)
+        prof = decode(self.BIN)
+        self.assertEqual(prof["census"]["unknownMarked"], 0)
+        date, write = prof["commands"][0]["actions"]
+        self.assertEqual(date["actionType"]["name"], "SetDate")
+        self.assertEqual(date["targetVariable"], "dateVariableName")
+        self.assertEqual(date["valueSourceMode"], 1)
+        self.assertEqual(write["actionType"]["name"], "WriteToFile")
+        self.assertEqual(write["filePath"], "C:\\Users\\User\\Desktop\\timelog.txt")
+        self.assertEqual(write["writeMode"], 1)
+        self.assertTrue(write["text"].startswith("\u2022 {DATEYEAR}:"))
+        self.assertIn("\r\n", write["text"])
+
+
+class DateWriteFileImportReexportTest(unittest.TestCase):
+    """gen2's Date_Write_File_Test.vap imported into VA 2.2 and re-exported as binary
+    (2026-12-07), with one user-added SetDate set to LOCAL time. The import-survival
+    proof for both types, and the mode-0 sample: the local twin differs from the UTC
+    action in m[11] alone."""
+
+    FNAME = "Date Write File Test-Profile.vap"
+
+    def test_reexport_fields(self):
+        require(self.FNAME)
+        prof = decode(self.FNAME)
+        self.assertEqual(prof["census"]["unknownMarked"], 0)
+        acts = prof["commands"][0]["actions"]
+        self.assertEqual([a["actionType"]["name"] for a in acts],
+                         ["SetDate", "SetDate", "WriteToFile", "Write"])
+        self.assertEqual([a["valueSourceMode"] for a in acts[:2]], [1, 0])
+        self.assertEqual({a["targetVariable"] for a in acts[:2]}, {"stamp"})
+        self.assertEqual(acts[2]["text"],
+                         "{DATEYEAR:stamp} {TIMEMILLISECOND:stamp}\r\n------\r\n")
+        self.assertEqual(acts[2]["filePath"], "C:\\Users\\User\\Desktop\\timelog.txt")
+        self.assertEqual(acts[2]["writeMode"], 1)
+
+
 class Cs2BinaryXmlParityTest(unittest.TestCase):
     """W2.5 gate: binary decode of the CS2 reference profile vs XML decode of the profile
     the CURRENT generator emits from cities_skylines_2_conditional.json — field-identical

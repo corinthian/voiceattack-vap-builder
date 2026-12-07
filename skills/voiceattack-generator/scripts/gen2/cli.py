@@ -3,7 +3,7 @@
     python3 -m gen2 input.json [output.vap] [--no-idiom]
 
 Input is EITHER the simple authoring format (hand-written: {"name", "commands":[...]})
-OR normative schema-v1.1 JSON (a vap2 decode). The format is auto-detected: a document
+OR normative schema-v1.3 JSON (a vap2 decode). The format is auto-detected: a document
 carrying a "schema_version" key takes the schema door (enters the pipeline at stage two);
 anything else is lowered from the simple format (key/action shorthand, _section markers,
 overloaded-trigger idiom compilation). Output is an uncompressed XML .vap.
@@ -31,7 +31,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="gen2",
         description="Emit a VoiceAttack .vap (XML) from the simple authoring format "
-                    "or schema-v1.1 JSON.")
+                    "or schema-v1.3 JSON.")
     parser.add_argument("input", help="simple-format JSON (hand-authored) or "
                                        "schema-JSON (vap2 decode output)")
     parser.add_argument("output", nargs="?", default=None,

@@ -241,6 +241,25 @@ def _parse_action(act_el, index, dictionary):
         base["value"] = _local_int(act_el, "X")
         return base
 
+    # SetDate (43, XML DateSet): target ConditionSetName, value-source mode X (raw int;
+    # 1 = UTC now, single sample) — mirrors binary _set_date (m[15]/m[11]) exactly,
+    # proven field-for-field by the write-date-time export pair 2026-12-07.
+    if code == 43:
+        base["targetVariable"] = _local_text_or_empty(act_el, "ConditionSetName")
+        base["valueSourceMode"] = _local_int(act_el, "X")
+        return base
+
+    # WriteToFile (44, XML WriteText — NOT Write/WriteToLog): text Context, file path
+    # Context2, write mode Y (raw int; 1 = append, single sample). Mirrors binary
+    # _write_to_file (m[6]/m[7]/m[12]); string keys bound only when present.
+    if code == 44:
+        for field, el_name in (("text", "Context"), ("filePath", "Context2")):
+            val = _local_text_or_empty(act_el, el_name)
+            if val is not None:
+                base[field] = val
+        base["writeMode"] = _local_int(act_el, "Y")
+        return base
+
     # SetSmallInt (18, XML ConditionSet — legacy VA1 "condition"): target
     # ConditionSetName, value X int text node (s4_condset; mandiant/Antaniserse
     # exports). The binary path cannot decode this code (layout unmapped — VA2 merged

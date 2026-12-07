@@ -52,7 +52,17 @@ WIRED = {
     # sample) are ground-truthed in the dictionary but DEFERRED — deliberately absent.
     "DictationMode", "StopDictation", "ClearDictationBuffer",
     "StartListening", "StopListening",
+    # Date / file pair (write-date-time XML+binary export pair, VA 2.2.0.0,
+    # 2026-12-07): SetDate->DateSet (mode 0 = local now, 1 = UTC now), WriteToFile->
+    # WriteText (mode 1 = append ONLY). Unsampled modes refuse in routing.
+    "SetDate", "WriteToFile",
 }
+
+# The sampled modes per date/file type (dictionary 0.6.0 notes; both import-verified by
+# the Date Write File Test re-export 2026-12-07). Anything else has no evidenced
+# meaning, so emitting it would be a guess.
+_SETDATE_MODES = {0: "current date/time, local", 1: "current date/time, UTC"}
+_WRITETOFILE_MODE_APPEND = 1
 
 # Canonicals that emit AS another canonical's XML string (audit truth, plan W6).
 # SetSmallInt is WIRED but normalizes to IntSet on emit (VA2 merge — see _action_xml);
@@ -229,6 +239,18 @@ def route_actions(cmd, dictionary, warn):
                  "- no evidenced non-literal carrier; emitting nothing for it "
                  "(contract §3; W5 export probe)" % (phrase, idx, canonical,
                  (rec.get("valueSource") or {}).get("mode")))
+            continue
+
+        mode = rec.get("valueSourceMode")
+        if canonical == "SetDate" and (isinstance(mode, bool) or mode not in _SETDATE_MODES):
+            warn("Command '%s': action %d SetDate value-source mode %r is unsampled - "
+                 "only modes 0 (local now) and 1 (UTC now) are evidenced; emitting "
+                 "nothing for it (contract §3)" % (phrase, idx, mode))
+            continue
+        if canonical == "WriteToFile" and rec.get("writeMode") != _WRITETOFILE_MODE_APPEND:
+            warn("Command '%s': action %d WriteToFile write mode %r is unsampled - only "
+                 "mode 1 (append) is evidenced; emitting nothing for it (contract §3)"
+                 % (phrase, idx, rec.get("writeMode")))
             continue
 
         defect = _payload_defect(canonical, rec)
@@ -434,6 +456,18 @@ def _payload_defect(canonical, rec):
         if not isinstance(rec.get("text"), str):
             return "requires a string 'text' (got %r)" % (rec.get("text"),)
         return clean(rec["text"], "'text'")
+    if canonical == "SetDate":
+        variable = rec.get("targetVariable")
+        if not isinstance(variable, str) or not variable:
+            return "requires a non-empty string 'targetVariable' (got %r)" % (variable,)
+        return clean(variable, "'targetVariable'")
+    if canonical == "WriteToFile":
+        if not isinstance(rec.get("text"), str):
+            return "requires a string 'text' (got %r)" % (rec.get("text"),)
+        path = rec.get("filePath")
+        if not isinstance(path, str) or not path:
+            return "requires a non-empty string 'filePath' (got %r)" % (path,)
+        return clean(rec["text"], "'text'") or clean(path, "'filePath'")
     return None
 
 
@@ -569,6 +603,10 @@ def _action_xml(plan, dictionary, warn):
         return _launch_xml(rec, ordinal, indent, warn)
     if canonical == "SetText":
         return _text_set_xml(rec, ordinal, indent)
+    if canonical == "SetDate":
+        return _date_set_xml(rec, ordinal, indent)
+    if canonical == "WriteToFile":
+        return _write_text_xml(rec, ordinal, indent)
     if canonical in ("SetInteger", "SetSmallInt"):
         # SANCTIONED NORMALIZATION (plan row-2 note / W5 tasking item 4): VA2 merged
         # Small Int into Integer, so a decoded SetSmallInt record re-emits with the
@@ -976,6 +1014,100 @@ def _int_set_xml(xml_type, rec, ordinal, indent_level):
           <Z>0</Z>
           <InputMode>0</InputMode>
           <ConditionSetName xml:space="preserve">{variable}</ConditionSetName>
+          <ConditionPairing>0</ConditionPairing>
+          <ConditionGroup>0</ConditionGroup>
+          <ConditionStartOperator>0</ConditionStartOperator>
+          <ConditionStartValue>0</ConditionStartValue>
+          <ConditionStartValueType>0</ConditionStartValueType>
+          <ConditionStartType>0</ConditionStartType>
+          <DecimalContext1>0</DecimalContext1>
+          <DecimalContext2>0</DecimalContext2>
+          <DateContext1>0001-01-01T00:00:00</DateContext1>
+          <DateContext2>0001-01-01T00:00:00</DateContext2>
+          <Disabled>false</Disabled>
+          <RandomSounds/>
+          <ConditionExpressions/>
+        </CommandAction>"""
+
+
+def _escape_cr(value):
+    """escape() plus CR as a character reference. A literal CR in element content is
+    normalized to LF by every XML parser (XML 1.0 sec 2.11), so CRLF line endings in a
+    file-bound string would silently become LF. VA's own export writes &#xD;&#xA;."""
+    return escape(value).replace("\r", "&#xD;")
+
+
+def _date_set_xml(rec, ordinal, indent_level):
+    """DateSet (write-date-time export, VA 2.2.0.0): target variable in
+    ConditionSetName (xml:space=preserve), X = value-source mode: 0 = current date/time
+    local, 1 = UTC — the two sampled modes (routing refused the rest). Element order
+    verbatim from the export; DateContext1/2 stay at the .NET default the samples carry."""
+    action_id = new_guid()
+    variable = escape(rec["targetVariable"])
+    mode = rec["valueSourceMode"]
+    return f"""        <CommandAction>
+          <PairingSet>false</PairingSet>
+          <PairingSetElse>false</PairingSetElse>
+          <Ordinal>{ordinal}</Ordinal>
+          <ConditionMet xsi:nil="true"/>
+          <IndentLevel>{indent_level}</IndentLevel>
+          <ConditionSkip>false</ConditionSkip>
+          <IsSuffixAction>false</IsSuffixAction>
+          <DecimalTransient1>0</DecimalTransient1>
+          <Id>{action_id}</Id>
+          <ActionType>DateSet</ActionType>
+          <Duration>0</Duration>
+          <Delay>0</Delay>
+          <KeyCodes/>
+          <X>{mode}</X>
+          <Y>0</Y>
+          <Z>0</Z>
+          <InputMode>0</InputMode>
+          <ConditionSetName xml:space="preserve">{variable}</ConditionSetName>
+          <ConditionPairing>0</ConditionPairing>
+          <ConditionGroup>0</ConditionGroup>
+          <ConditionStartOperator>0</ConditionStartOperator>
+          <ConditionStartValue>0</ConditionStartValue>
+          <ConditionStartValueType>0</ConditionStartValueType>
+          <ConditionStartType>0</ConditionStartType>
+          <DecimalContext1>0</DecimalContext1>
+          <DecimalContext2>0</DecimalContext2>
+          <DateContext1>0001-01-01T00:00:00</DateContext1>
+          <DateContext2>0001-01-01T00:00:00</DateContext2>
+          <Disabled>false</Disabled>
+          <RandomSounds/>
+          <ConditionExpressions/>
+        </CommandAction>"""
+
+
+def _write_text_xml(rec, ordinal, indent_level):
+    """WriteText (write-date-time export, VA 2.2.0.0) — write text to a FILE, not the
+    event log (that is Write/WriteToLog). Text in Context, path in Context2
+    (xml:space=preserve), Y=1 = append — the only sampled mode. CR is emitted as
+    &#xD; so CRLF survives the parse, matching VA's own export."""
+    action_id = new_guid()
+    text = _escape_cr(rec["text"])
+    path = _escape_cr(rec["filePath"])
+    return f"""        <CommandAction>
+          <PairingSet>false</PairingSet>
+          <PairingSetElse>false</PairingSetElse>
+          <Ordinal>{ordinal}</Ordinal>
+          <ConditionMet xsi:nil="true"/>
+          <IndentLevel>{indent_level}</IndentLevel>
+          <ConditionSkip>false</ConditionSkip>
+          <IsSuffixAction>false</IsSuffixAction>
+          <DecimalTransient1>0</DecimalTransient1>
+          <Id>{action_id}</Id>
+          <ActionType>WriteText</ActionType>
+          <Duration>0</Duration>
+          <Delay>0</Delay>
+          <KeyCodes/>
+          <Context>{text}</Context>
+          <Context2 xml:space="preserve">{path}</Context2>
+          <X>0</X>
+          <Y>{_WRITETOFILE_MODE_APPEND}</Y>
+          <Z>0</Z>
+          <InputMode>0</InputMode>
           <ConditionPairing>0</ConditionPairing>
           <ConditionGroup>0</ConditionGroup>
           <ConditionStartOperator>0</ConditionStartOperator>

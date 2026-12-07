@@ -196,6 +196,24 @@ def _set_decimal(d, base, dictionary):
         base["value"] = None
 
 
+def _set_date(d, base, dictionary):
+    # ActionType 43 (write-date-time export pair, 2026-12-07): target m[15], value-source
+    # m[11] as the raw integer (1 = UTC now, single sample). Both keys always present,
+    # SetDecimal-style. DateContext m[27]/m[28] unbound: role unsampled.
+    base["targetVariable"] = _opt_string(d, 15)
+    base["valueSourceMode"] = _opt_u32(d, 11)
+
+
+def _write_to_file(d, base, dictionary):
+    # ActionType 44: text m[6], file path m[7] (each bound only when present — the
+    # SIMPLE_STRING_FIELDS rule), write mode m[12] raw (1 = append, single sample).
+    for field, slot in (("text", 6), ("filePath", 7)):
+        val = _opt_string(d, slot)
+        if val is not None:
+            base[field] = val
+    base["writeMode"] = _opt_u32(d, 12)
+
+
 def _dictation_start(d, base, dictionary):
     # ActionType 25; m[11]=1 read as clear-buffer flag (PLAUSIBLE, single sample; parked #10).
     flag = _opt_u32(d, 11)
@@ -215,6 +233,8 @@ _FAMILY = {
     37: _set_integer,
     38: _set_decimal,
     25: _dictation_start,
+    43: _set_date,
+    44: _write_to_file,
 }
 
 

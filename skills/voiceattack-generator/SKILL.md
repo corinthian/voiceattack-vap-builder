@@ -17,7 +17,7 @@ When the user wants to generate a VoiceAttack profile:
 4. Report the output file location and command count
 
 The generator auto-detects its input: the simple authoring format below, or normative
-schema-v1.2 JSON (a decoder output). Run with `-h` for full usage; `--no-idiom` disables
+schema-v1.3 JSON (a decoder output). Run with `-h` for full usage; `--no-idiom` disables
 overloaded-trigger auto-lowering. Exit codes: 0 clean, 1 hard-fail (no file written),
 2 written with warnings.
 
@@ -169,12 +169,29 @@ Once user confirms, run the generator with the final JSON.
 | QuickInput | text - types text into the focused field (variable tokens work) |
 | SetClipboard | text - copies text to the Windows clipboard |
 | Write | text - writes to the VoiceAttack event LOG, not keystrokes; variable tokens like {DEC:var} work |
+| SetDate | variable, time (`"local"` default, or `"utc"`) - sets a date variable to the current date/time |
+| WriteToFile | text, path - **appends** text to a file (the only mode sampled so far); variable and date tokens work; use `\r\n` for Windows line breaks. Not the same as Write, which goes to the event log |
 | DictationMode / StopDictation / ClearDictationBuffer | (no parameters) - start / stop / clear VoiceAttack dictation |
 | StartListening / StopListening | (no parameters) - start / stop VoiceAttack listening (note: StopListening stops VA hearing further speech) |
 | BeginCondition | condition (required) - opens an if block |
 | ElseIf | condition (required) - else-if branch |
 | Else | (no parameters) - else branch |
 | EndCondition | (no parameters) - closes the block |
+
+### Date and time tokens
+
+Any text field (Write, WriteToFile, Say, SetText, QuickInput, SetClipboard) accepts VoiceAttack date tokens. With no variable they read the current time; with `:var` they read a date variable set by SetDate. No spaces inside the braces — a space breaks the token.
+
+- `{DATEYEAR}` / `{DATEYEAR:var}` — year as a number
+- `{TIMEMILLISECOND}` / `{TIMEMILLISECOND:var}` — milliseconds
+
+```json
+{"trigger": "write date-time", "actions": [
+  {"type": "SetDate", "variable": "stamp"},
+  {"type": "SetDate", "variable": "stamp_utc", "time": "utc"},
+  {"type": "WriteToFile", "text": "{DATEYEAR:stamp} {TIMEMILLISECOND:stamp}\r\n", "path": "C:\\Users\\User\\Desktop\\timelog.txt"}
+]}
+```
 
 ## Condition Blocks
 
