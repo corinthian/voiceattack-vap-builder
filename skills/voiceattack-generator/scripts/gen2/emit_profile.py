@@ -53,14 +53,15 @@ WIRED = {
     "DictationMode", "StopDictation", "ClearDictationBuffer",
     "StartListening", "StopListening",
     # Date / file pair (write-date-time XML+binary export pair, VA 2.2.0.0,
-    # 2026-12-07): SetDate->DateSet (mode 1 = UTC now ONLY), WriteToFile->WriteText
-    # (mode 1 = append ONLY). Unsampled modes refuse in routing.
+    # 2026-12-07): SetDate->DateSet (mode 0 = local now, 1 = UTC now), WriteToFile->
+    # WriteText (mode 1 = append ONLY). Unsampled modes refuse in routing.
     "SetDate", "WriteToFile",
 }
 
-# The single sampled mode per date/file type (dictionary 0.6.0 notes). Anything else has
-# no evidenced meaning, so emitting it would be a guess.
-_SETDATE_MODE_UTC_NOW = 1
+# The sampled modes per date/file type (dictionary 0.6.0 notes; both import-verified by
+# the Date Write File Test re-export 2026-12-07). Anything else has no evidenced
+# meaning, so emitting it would be a guess.
+_SETDATE_MODES = {0: "current date/time, local", 1: "current date/time, UTC"}
 _WRITETOFILE_MODE_APPEND = 1
 
 # Canonicals that emit AS another canonical's XML string (audit truth, plan W6).
@@ -240,10 +241,11 @@ def route_actions(cmd, dictionary, warn):
                  (rec.get("valueSource") or {}).get("mode")))
             continue
 
-        if canonical == "SetDate" and rec.get("valueSourceMode") != _SETDATE_MODE_UTC_NOW:
+        mode = rec.get("valueSourceMode")
+        if canonical == "SetDate" and (isinstance(mode, bool) or mode not in _SETDATE_MODES):
             warn("Command '%s': action %d SetDate value-source mode %r is unsampled - "
-                 "only mode 1 (current date/time, UTC) is evidenced; emitting nothing "
-                 "for it (contract §3)" % (phrase, idx, rec.get("valueSourceMode")))
+                 "only modes 0 (local now) and 1 (UTC now) are evidenced; emitting "
+                 "nothing for it (contract §3)" % (phrase, idx, mode))
             continue
         if canonical == "WriteToFile" and rec.get("writeMode") != _WRITETOFILE_MODE_APPEND:
             warn("Command '%s': action %d WriteToFile write mode %r is unsampled - only "
@@ -1037,11 +1039,12 @@ def _escape_cr(value):
 
 def _date_set_xml(rec, ordinal, indent_level):
     """DateSet (write-date-time export, VA 2.2.0.0): target variable in
-    ConditionSetName (xml:space=preserve), X=1 = current date/time (UTC) — the only
-    sampled mode (routing refused the rest). Element order verbatim from the export;
-    DateContext1/2 stay at the .NET default the sample carries."""
+    ConditionSetName (xml:space=preserve), X = value-source mode: 0 = current date/time
+    local, 1 = UTC — the two sampled modes (routing refused the rest). Element order
+    verbatim from the export; DateContext1/2 stay at the .NET default the samples carry."""
     action_id = new_guid()
     variable = escape(rec["targetVariable"])
+    mode = rec["valueSourceMode"]
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
           <PairingSetElse>false</PairingSetElse>
@@ -1056,7 +1059,7 @@ def _date_set_xml(rec, ordinal, indent_level):
           <Duration>0</Duration>
           <Delay>0</Delay>
           <KeyCodes/>
-          <X>{_SETDATE_MODE_UTC_NOW}</X>
+          <X>{mode}</X>
           <Y>0</Y>
           <Z>0</Z>
           <InputMode>0</InputMode>

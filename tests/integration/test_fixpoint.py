@@ -395,6 +395,8 @@ class DateWriteFileFixpointTest(unittest.TestCase):
              "commands": [{"phrase": "write date-time", "category": None, "actions": [
                  {"actionType": {"code": 43, "name": "SetDate"},
                   "targetVariable": "now", "valueSourceMode": 1},
+                 {"actionType": {"code": 43, "name": "SetDate"},
+                  "targetVariable": "now", "valueSourceMode": 0},
                  {"actionType": {"code": 44, "name": "WriteToFile"},
                   "text": "{DATEYEAR:now}\r\n------\r\n",
                   "filePath": "C:\\Users\\User\\Desktop\\timelog.txt",
@@ -407,9 +409,10 @@ class DateWriteFileFixpointTest(unittest.TestCase):
         acts = [_normalize(a) for a in j1["commands"][0]["actions"]]
         self.assertEqual(acts[0]["targetVariable"], "now")
         self.assertEqual(acts[0]["valueSourceMode"], 1)
-        self.assertEqual(acts[1]["text"], "{DATEYEAR:now}\r\n------\r\n")
-        self.assertEqual(acts[1]["filePath"], "C:\\Users\\User\\Desktop\\timelog.txt")
-        self.assertEqual(acts[1]["writeMode"], 1)
+        self.assertEqual(acts[1]["valueSourceMode"], 0)
+        self.assertEqual(acts[2]["text"], "{DATEYEAR:now}\r\n------\r\n")
+        self.assertEqual(acts[2]["filePath"], "C:\\Users\\User\\Desktop\\timelog.txt")
+        self.assertEqual(acts[2]["writeMode"], 1)
         xml2, warnings2 = emit(schema_input.parse(j1), GEN2_DICT)
         self.assertEqual(warnings2, [])
         j2 = vap2.decode_bytes(xml2.encode("utf-8"))
@@ -417,7 +420,8 @@ class DateWriteFileFixpointTest(unittest.TestCase):
 
     def test_reference_pair_fixpoint(self):
         compared = 0
-        for name in ("write date-time-Profile.vap", "write date-time-Profile-bin.vap"):
+        for name in ("write date-time-Profile.vap", "write date-time-Profile-bin.vap",
+                     "Date Write File Test-Profile.vap"):
             path = os.path.join(ROOT, "reference profiles", name)
             if not os.path.exists(path):
                 continue
@@ -431,24 +435,26 @@ class DateWriteFileFixpointTest(unittest.TestCase):
                                  [_normalize(a) for a in j2["commands"][0]["actions"]])
         if not compared:
             # R3 tripwire: never pass having compared nothing (gitignored assets).
-            self.skipTest("missing local assets: write date-time pair")
+            self.skipTest("missing local assets: write date-time / Date Write File Test")
 
     def test_unsampled_modes_refuse_loudly(self):
         import copy
         model = copy.deepcopy(self.MODEL)
-        model["commands"][0]["actions"][0]["valueSourceMode"] = 0
-        model["commands"][0]["actions"][1]["writeMode"] = 0
+        model["commands"][0]["actions"][0]["valueSourceMode"] = 2
+        model["commands"][0]["actions"][1]["valueSourceMode"] = True
+        model["commands"][0]["actions"][2]["writeMode"] = 0
         xml, warnings = emit(model, GEN2_DICT)
-        self.assertEqual(len(warnings), 2)
-        self.assertIn("SetDate value-source mode 0 is unsampled", warnings[0])
-        self.assertIn("WriteToFile write mode 0 is unsampled", warnings[1])
+        self.assertEqual(len(warnings), 3)
+        self.assertIn("SetDate value-source mode 2 is unsampled", warnings[0])
+        self.assertIn("SetDate value-source mode True is unsampled", warnings[1])
+        self.assertIn("WriteToFile write mode 0 is unsampled", warnings[2])
         self.assertNotIn("DateSet", xml)
         self.assertNotIn("WriteText", xml)
 
     def test_missing_path_drops_loudly(self):
         import copy
         model = copy.deepcopy(self.MODEL)
-        del model["commands"][0]["actions"][1]["filePath"]
+        del model["commands"][0]["actions"][2]["filePath"]
         xml, warnings = emit(model, GEN2_DICT)
         self.assertEqual(len(warnings), 1)
         self.assertIn("non-empty string 'filePath'", warnings[0])

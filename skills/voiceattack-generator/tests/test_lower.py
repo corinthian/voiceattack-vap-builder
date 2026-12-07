@@ -360,8 +360,8 @@ class VariableDurationPressTest(unittest.TestCase):
 
 class DateAndFileVerbTest(unittest.TestCase):
     """SetDate / WriteToFile authoring (dictionary 0.6.0; write-date-time export pair
-    2026-12-07). Authored without a mode: the only sampled modes (UTC now, append) are
-    implied. Missing variable / path hard-fails like SetDecimal."""
+    2026-12-07). SetDate "time": local (default, mode 0) or utc (mode 1); WriteToFile
+    implies append. Missing variable / path / bad time hard-fails like SetDecimal."""
 
     def assert_fails(self, actions, pattern):
         with self.assertRaisesRegex(LoweringError, pattern):
@@ -374,7 +374,19 @@ class DateAndFileVerbTest(unittest.TestCase):
         rec = cmd["actions"][0]
         self.assertEqual(rec["actionType"], {"code": 43, "name": "SetDate"})
         self.assertEqual(rec["targetVariable"], "now")
-        self.assertEqual(rec["valueSourceMode"], 1)
+        self.assertEqual(rec["valueSourceMode"], 0)  # local is the default
+
+    def test_set_date_utc(self):
+        cmd, _, warnings = one_command({"trigger": "stamp", "actions": [
+            {"type": "SetDate", "variable": "now", "time": "utc"}]})
+        self.assertEqual(warnings, [])
+        self.assertEqual(cmd["actions"][0]["valueSourceMode"], 1)
+
+    def test_set_date_bad_time_hard_fails(self):
+        for bad in ("UTC", "gmt", 1, None):
+            with self.subTest(time=bad):
+                self.assert_fails([{"type": "SetDate", "variable": "now", "time": bad}],
+                                  "'time' must be")
 
     def test_write_to_file_lowering(self):
         cmd, _, warnings = one_command({"trigger": "log it", "actions": [
@@ -389,11 +401,16 @@ class DateAndFileVerbTest(unittest.TestCase):
     def test_emitted_carriers(self):
         model, _, _ = lower({"name": "T", "commands": [{"trigger": "t", "actions": [
             {"type": "SetDate", "variable": "now"},
+            {"type": "SetDate", "variable": "u", "time": "utc"},
             {"type": "WriteToFile", "text": "a\r\nb", "path": "C:\\x.txt"}]}]})
         xml, warnings = emit(model, DICT)
         self.assertEqual(warnings, [])
         self.assertIn("<ActionType>DateSet</ActionType>", xml)
         self.assertIn('<ConditionSetName xml:space="preserve">now</ConditionSetName>', xml)
+        date_blocks = [b for b in xml.split("<CommandAction>") if "DateSet" in b]
+        self.assertEqual(len(date_blocks), 2)
+        self.assertIn("<X>0</X>", date_blocks[0])
+        self.assertIn("<X>1</X>", date_blocks[1])
         self.assertIn("<ActionType>WriteText</ActionType>", xml)
         self.assertIn("<Context>a&#xD;\nb</Context>", xml)
         self.assertIn('<Context2 xml:space="preserve">C:\\x.txt</Context2>', xml)
