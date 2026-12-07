@@ -416,10 +416,12 @@ class DateWriteFileFixpointTest(unittest.TestCase):
         self.assertEqual(acts, [_normalize(a) for a in j2["commands"][0]["actions"]])
 
     def test_reference_pair_fixpoint(self):
+        compared = 0
         for name in ("write date-time-Profile.vap", "write date-time-Profile-bin.vap"):
             path = os.path.join(ROOT, "reference profiles", name)
             if not os.path.exists(path):
                 continue
+            compared += 1
             with self.subTest(profile=name):
                 j1 = vap2.decode_file(path)
                 xml, warnings = emit(schema_input.parse(j1), GEN2_DICT)
@@ -427,6 +429,9 @@ class DateWriteFileFixpointTest(unittest.TestCase):
                 j2 = vap2.decode_bytes(xml.encode("utf-8"))
                 self.assertEqual([_normalize(a) for a in j1["commands"][0]["actions"]],
                                  [_normalize(a) for a in j2["commands"][0]["actions"]])
+        if not compared:
+            # R3 tripwire: never pass having compared nothing (gitignored assets).
+            self.skipTest("missing local assets: write date-time pair")
 
     def test_unsampled_modes_refuse_loudly(self):
         import copy
