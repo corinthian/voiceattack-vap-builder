@@ -1,4 +1,4 @@
-"""Lowering layer (plan W4): simple authoring format -> schema-v1.2 model.
+"""Lowering layer (plan W4): simple authoring format -> schema-v1.3 model.
 
 One pipeline, two doors (plan §3): simple JSON enters here and lowers to the same model
 `schema_input.parse` produces from decoded JSON; `emit_profile` is the single dumb
@@ -44,7 +44,10 @@ _SIMPLE_TYPES = _KEY_TYPES | _CONDITION_TYPES | {
     "SetText", "SetBoolean", "SetInteger", "QuickInput",
     # Parameterless dark types (W5 close): authored by their canonical name, no params.
     "DictationMode", "StopDictation", "ClearDictationBuffer",
-    "StartListening", "StopListening"}
+    "StartListening", "StopListening",
+    # Date / file pair (dictionary 0.6.0): authored without a mode — the only sampled
+    # modes (UTC now, append) are implied.
+    "SetDate", "WriteToFile"}
 
 _GROUP_RE = re.compile(r"\[([^\[\]]*)\]")
 _DISPATCH_OPERAND = "{LASTSPOKENCMD}"
@@ -267,6 +270,27 @@ def _lower_action(action, dictionary, trigger, warn):
                 _fail(trigger, "'QuickInput' requires a non-negative numeric "
                                "'per_key_delay' (got %r)" % (delay,))
             rec["perKeyDelay"] = delay
+        return rec
+
+    if a_type == "SetDate":
+        variable = action.get("variable")
+        if not isinstance(variable, str) or not variable:
+            _fail(trigger, "'SetDate' requires a non-empty string 'variable'")
+        _check_authored_text(variable, trigger, a_type, "'variable'")
+        rec["targetVariable"] = variable
+        rec["valueSourceMode"] = 1  # current date/time (UTC): the only sampled mode
+        return rec
+    if a_type == "WriteToFile":
+        if not isinstance(action.get("text"), str):
+            _fail(trigger, "'WriteToFile' requires a string 'text' (empty string is legal)")
+        path = action.get("path")
+        if not isinstance(path, str) or not path:
+            _fail(trigger, "'WriteToFile' requires a non-empty string 'path'")
+        _check_authored_text(action["text"], trigger, a_type, "'text'")
+        _check_authored_text(path, trigger, a_type, "'path'")
+        rec["text"] = action["text"]
+        rec["filePath"] = path
+        rec["writeMode"] = 1  # append: the only sampled mode
         return rec
 
     # Condition markers.

@@ -1,6 +1,8 @@
 # VAP Decoder V2 — JSON Output Schema (FROZEN)
 
-Version 1.2 · frozen 2026-07-11 at W5 exit (plan §5 freeze gate); amended same day in review, before any consumer existed. This document, not the code, is the contract the generator/encoder refactor is authored against (plan §9). JSON is the normative, lossless decode output; `schema_version` is `2`. Changing or removing a field here is a MAJOR bump requiring a migration note; adding an optional field is MINOR.
+Version 1.3 · frozen 2026-07-11 at W5 exit (plan §5 freeze gate); amended same day in review, before any consumer existed. This document, not the code, is the contract the generator/encoder refactor is authored against (plan §9). JSON is the normative, lossless decode output; `schema_version` is `2`. Changing or removing a field here is a MAJOR bump requiring a migration note; adding an optional field is MINOR.
+
+**v1.2 → v1.3 migration note (SetDate / WriteToFile, additive — authorized 2026-12-07).** Two new families, closed by the VA 2.2.0.0 write-date-time export pair (same profile saved as XML and binary): **SetDate (43, XML `DateSet`)** binds `targetVariable` (binary `m[15]` / XML `ConditionSetName`) and `valueSourceMode` (binary `m[11]` / XML `X`, raw integer); **WriteToFile (44, XML `WriteText`)** binds `text` (`m[6]` / `Context`), `filePath` (`m[7]` / `Context2`) and `writeMode` (`m[12]` / `Y`, raw integer). Mode values are raw because one sample fixes only one point each: `valueSourceMode` 1 = current date/time (UTC), `writeMode` 1 = append, both self-labelled by the VA caption; every other value is unsampled. WriteToFile is NOT Write (23, XML `WriteToLog`, the event log). Before v1.3 both types decoded as name-only records (XML) or unknown markers (binary) and the variable name and file path were silently lost. v1.2 readers that ignore unknown keys are unaffected.
 
 **v1.1 → v1.2 migration note (PressKey `durationVariable`, additive — authorized 2026-08-14).** PressKey gains the optional `durationVariable` field: the variable-duration press (hold the key for `{DEC:var}` seconds; VA-authored Cities Skylines II export 2026-08-14, dictionary PressKey `duration_variable` note). XML carriers `Y=1` + `ConditionSetName=<var>` + `Duration=0`; the field is bound ONLY when `Y=1` — presence is the semantic marker, and `duration` still binds `0.0` beside it. Binary carriers `m[12]` (the Y flag, u32 1) + `m[15]` (variable name string; 0xFFFFFFFF absent on ordinary presses) confirmed 2026-08-15 via VA binary re-export probes — both decode paths bind the field identically. v1.1 readers that ignore unknown keys are unaffected; an encoder that drops the field re-creates the pre-v1.2 silent-loss defect this amendment closes.
 
@@ -100,6 +102,8 @@ through opaquely by the encoder (round-trip contract §3):
 | Set Boolean (36) | `targetVariable`, `value` (bool) or `valueSource` marker for modes 2–6 |
 | Set Integer (37) | `targetVariable`, `valueSourceMode`, then mode-gated: `value` / `source`+operands / `operation` |
 | Set Decimal (38) | `targetVariable`, `value` (exact decimal string) |
+| Set Date (43) | `targetVariable`, `valueSourceMode` (raw int; 1 = current date/time UTC, others unsampled) — v1.3 |
+| Write To File (44) | `text`?, `filePath`?, `writeMode` (raw int; 1 = append, others unsampled) — v1.3 |
 | Dictation Start (25) | `clearBufferFlag`? (plausible) |
 | Recognized, operands undecoded (16/17/18/22/32/33/35/40/62/64) | `fieldsDecoded: false`, `note`, `members` |
 

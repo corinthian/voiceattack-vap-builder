@@ -384,5 +384,71 @@ class VariableDurationPressFixpointTest(unittest.TestCase):
                          [_normalize(a) for a in j2["commands"][0]["actions"]])
 
 
+
+class DateWriteFileFixpointTest(unittest.TestCase):
+    """SetDate (DateSet) + WriteToFile (WriteText), dictionary 0.6.0 — carriers from the
+    VA 2.2.0.0 write-date-time export pair (2026-12-07). Portable synthetic guard plus
+    the real pair where the local assets exist. CRLF in the file text must survive the
+    XML round trip (emitted as &#xD;, as VA does)."""
+
+    MODEL = {"profile": {"id": None, "name": "DateFile"},
+             "commands": [{"phrase": "write date-time", "category": None, "actions": [
+                 {"actionType": {"code": 43, "name": "SetDate"},
+                  "targetVariable": "now", "valueSourceMode": 1},
+                 {"actionType": {"code": 44, "name": "WriteToFile"},
+                  "text": "{DATEYEAR:now}\r\n------\r\n",
+                  "filePath": "C:\\Users\\User\\Desktop\\timelog.txt",
+                  "writeMode": 1}]}]}
+
+    def test_synthetic_fixpoint(self):
+        xml, warnings = emit(self.MODEL, GEN2_DICT)
+        self.assertEqual(warnings, [])
+        j1 = vap2.decode_bytes(xml.encode("utf-8"))
+        acts = [_normalize(a) for a in j1["commands"][0]["actions"]]
+        self.assertEqual(acts[0]["targetVariable"], "now")
+        self.assertEqual(acts[0]["valueSourceMode"], 1)
+        self.assertEqual(acts[1]["text"], "{DATEYEAR:now}\r\n------\r\n")
+        self.assertEqual(acts[1]["filePath"], "C:\\Users\\User\\Desktop\\timelog.txt")
+        self.assertEqual(acts[1]["writeMode"], 1)
+        xml2, warnings2 = emit(schema_input.parse(j1), GEN2_DICT)
+        self.assertEqual(warnings2, [])
+        j2 = vap2.decode_bytes(xml2.encode("utf-8"))
+        self.assertEqual(acts, [_normalize(a) for a in j2["commands"][0]["actions"]])
+
+    def test_reference_pair_fixpoint(self):
+        for name in ("write date-time-Profile.vap", "write date-time-Profile-bin.vap"):
+            path = os.path.join(ROOT, "reference profiles", name)
+            if not os.path.exists(path):
+                continue
+            with self.subTest(profile=name):
+                j1 = vap2.decode_file(path)
+                xml, warnings = emit(schema_input.parse(j1), GEN2_DICT)
+                self.assertEqual(warnings, [])
+                j2 = vap2.decode_bytes(xml.encode("utf-8"))
+                self.assertEqual([_normalize(a) for a in j1["commands"][0]["actions"]],
+                                 [_normalize(a) for a in j2["commands"][0]["actions"]])
+
+    def test_unsampled_modes_refuse_loudly(self):
+        import copy
+        model = copy.deepcopy(self.MODEL)
+        model["commands"][0]["actions"][0]["valueSourceMode"] = 0
+        model["commands"][0]["actions"][1]["writeMode"] = 0
+        xml, warnings = emit(model, GEN2_DICT)
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("SetDate value-source mode 0 is unsampled", warnings[0])
+        self.assertIn("WriteToFile write mode 0 is unsampled", warnings[1])
+        self.assertNotIn("DateSet", xml)
+        self.assertNotIn("WriteText", xml)
+
+    def test_missing_path_drops_loudly(self):
+        import copy
+        model = copy.deepcopy(self.MODEL)
+        del model["commands"][0]["actions"][1]["filePath"]
+        xml, warnings = emit(model, GEN2_DICT)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("non-empty string 'filePath'", warnings[0])
+        self.assertNotIn("WriteText", xml)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
