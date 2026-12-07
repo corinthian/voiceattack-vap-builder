@@ -461,5 +461,56 @@ class DateWriteFileFixpointTest(unittest.TestCase):
         self.assertNotIn("WriteText", xml)
 
 
+
+class CrlfRoundTripTest(unittest.TestCase):
+    """CRLF survives emit -> decode on EVERY action-level string. A literal CR in XML
+    element content is normalized to LF by the parser (XML 1.0 sec 2.11), so before
+    the fix Write/Say/SetText/QuickInput/SetClipboard/Launch/condition values came back
+    with \\n where \\r\\n went in. gen2 now emits CR as &#xD;, as VA's own export does."""
+
+    T = "line1\r\nline2\rline3\n"
+
+    def test_every_text_field_keeps_cr(self):
+        t = self.T
+        model = {"profile": {"id": None, "name": "Crlf"},
+                 "commands": [{"phrase": "crlf", "category": None, "actions": [
+                     {"actionType": {"code": 13, "name": "Say"}, "text": t,
+                      "volume": 100, "rate": 0},
+                     {"actionType": {"code": 23, "name": "Write"}, "text": t},
+                     {"actionType": {"code": 24, "name": "SetClipboard"}, "text": t},
+                     {"actionType": {"code": 40, "name": "QuickInput"}, "text": t},
+                     {"actionType": {"code": 21, "name": "SetText"},
+                      "targetVariable": "v", "value": t},
+                     {"actionType": {"code": 3, "name": "Launch"},
+                      "executablePath": t, "arguments": t, "workingDirectory": t},
+                     {"actionType": {"code": 19, "name": "BeginCondition"},
+                      "condition": {"valueType": {"code": 0, "name": "Text"},
+                                    "operator": {"code": 0, "name": "Equals"},
+                                    "leftOperand": "{TXT:v}", "value": t}},
+                     {"actionType": {"code": 20, "name": "EndCondition"}},
+                 ]}]}
+        xml, warnings = emit(model, GEN2_DICT)
+        self.assertNotIn("\r", xml)
+        j1 = vap2.decode_bytes(xml.encode("utf-8"))
+        acts = j1["commands"][0]["actions"]
+        got = {
+            "Say": acts[0]["text"], "Write": acts[1]["text"],
+            "SetClipboard": acts[2]["text"], "QuickInput": acts[3]["text"],
+            "SetText": acts[4]["value"],
+            "Launch.path": acts[5]["executablePath"],
+            "Launch.args": acts[5]["arguments"],
+            "Launch.workdir": acts[5]["workingDirectory"],
+            "condition": acts[6]["condition"]["value"],
+        }
+        for field, value in got.items():
+            with self.subTest(field=field):
+                self.assertEqual(value, t)
+        # And it is a fixed point.
+        xml2, _ = emit(schema_input.parse(j1), GEN2_DICT)
+        j2 = vap2.decode_bytes(xml2.encode("utf-8"))
+        self.assertEqual([_normalize(a) for a in acts],
+                         [_normalize(a) for a in j2["commands"][0]["actions"]])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -17,6 +17,7 @@ VoiceAttack profile tools - accessibility utilities for creating and analyzing V
 - Deferred: ExecuteCommand/KillCommand (by-GUID), PauseVariable/ExitCommand, SoundFile (code 14; PlaySound=35 is wrong), While-loops, animated mouse-move (DecimalContext2 timing + steps/ease flags).
 - Dictionary 0.6.0. Both name loaders resolve it by a two-candidate search (repo position first, then `<skill dir>/schema/`), with `VAP_DICTIONARY_PATH` as the escape hatch. An explicit path or a set-but-missing env var raises; it never falls through to a different dictionary. Each package carries its own `DictionaryNotFound`.
 - Container input and decompression are bounded, and output writes are atomic (2.1.1 security line). Do not relax either.
+- Every action-level string is emitted with CR as `&#xD;` (`_escape_cr`), so `\r\n` survives the XML parse. A literal CR would come back as LF.
 
 **Rulings that bind:**
 
@@ -25,7 +26,7 @@ VoiceAttack profile tools - accessibility utilities for creating and analyzing V
 - Each package defines its own `DictionaryNotFound` — no cross-imports between the generator and decoder packages.
 - The audit always checks the live v2 decoder; empty `VK_CODES`/`CONTEXT_TO_GENERATOR` or a dictionary-identity mismatch counts into `fail_count`.
 - There is no `dist/` — no build artefacts until the GitHub Actions build lands (explicit file list, no `dictionary_tools.py` inside the packages, `verify-copy` on the result). Install routes until then: `/plugin install` or `VAP_DICTIONARY_PATH`.
-- Harness: 43 integration + 69 decoder + 108 gen2 + 95 lowering tests must be green before any "harness green" claim.
+- Harness: 44 integration + 69 decoder + 108 gen2 + 95 lowering tests must be green before any "harness green" claim.
 
 ## Commands
 
@@ -192,7 +193,7 @@ Use `{"_section": "..."}` entries to organize JSON - they're ignored by generato
 | SetDecimal | variable, value (number) - sets a decimal variable; XML carrier inferred pending VoiceAttack import probe |
 | Write | text - writes to the VoiceAttack event LOG, not keystrokes; variable tokens like {DEC:var} work |
 | SetDate | variable, time (`"local"` default, or `"utc"`) - sets a date variable to the current date/time |
-| WriteToFile | text, path - appends text to a file (append only); `\r\n` emitted as `&#xD;` so CRLF survives |
+| WriteToFile | text, path - appends text to a file (append only) |
 | BeginCondition | condition (required) - opens an if block |
 | ElseIf | condition (required) - else-if branch |
 | Else | (no parameters) - else branch |
@@ -250,7 +251,7 @@ Press multiple keys simultaneously using a single PressKey with left/right modif
 1. Generate (from `skills/voiceattack-generator/scripts`): `python3 -m gen2 input.json output.vap`
 2. Validate XML: `xmllint --noout output.vap`
 3. Run the harness, from the repo root:
-   - `python3 -m unittest discover -s tests/integration -t .` (43, fixpoint gate)
+   - `python3 -m unittest discover -s tests/integration -t .` (44, fixpoint gate)
    - `python3 -m unittest discover -s skills/voiceattack-decoder/tests` (69)
    - `python3 -m unittest discover -s skills/voiceattack-generator/tests` (203 = gen2 108 + lowering 95)
 4. Import into VoiceAttack (File → Import Profile) and exercise the commands — the import is the only proof a carrier is right.

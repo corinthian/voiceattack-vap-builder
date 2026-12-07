@@ -107,6 +107,14 @@ def new_guid():
     return str(uuid.uuid4())
 
 
+def _escape_cr(value):
+    """escape() plus CR as a character reference. A literal CR in element content is
+    normalized to LF by every XML parser (XML 1.0 sec 2.11), so CRLF in any action
+    string would silently become LF. VA's own export writes &#xD;&#xA;. Used for every
+    action-level string; profile name, phrase and category keep plain escape()."""
+    return escape(value).replace("\r", "&#xD;")
+
+
 def _xml_defect(value):
     """'U+00XX' codepoint label when a string carries a control character illegal in
     XML 1.0, else None (verify wave 1 finding 1)."""
@@ -642,20 +650,20 @@ def _action_xml(plan, dictionary, warn):
     elif canonical == "Pause":
         duration_str = _format_duration(rec.get("duration", 0), warn)
     elif canonical == "Say":
-        context = escape(rec.get("text") or "")
+        context = _escape_cr(rec.get("text") or "")
         x = _int_str(rec.get("volume"), 100, "Say volume", warn)
         y = _int_str(rec.get("rate"), 0, "Say rate", warn)
     elif canonical == "Write":
-        context = escape(rec["text"])
+        context = _escape_cr(rec["text"])
     elif canonical == "SetClipboard":
         # SetClipboard (24): text carrier is Context, identical to Write (dictionary
         # note; binary code + layout closed by Probe B). No other field.
-        context = escape(rec["text"])
+        context = _escape_cr(rec["text"])
     elif canonical == "SetBoolean":
         # BooleanSet (s4 samples, both polarities): target Context, value InputMode
         # (0=True, 1=False — the binary m[14] enum exactly). Non-literal modes were
         # refused in routing.
-        context = escape(rec["targetVariable"])
+        context = _escape_cr(rec["targetVariable"])
         input_mode = "0" if rec["value"] else "1"
     elif canonical == "QuickInput":
         # FreeType (s4 sample): text Context (variable tokens legal), Duration =
@@ -664,7 +672,7 @@ def _action_xml(plan, dictionary, warn):
         # W7 docs note: perKeyDelay 0 emits Duration 0 and re-decodes with the key
         # ABSENT (the decode's truthy gate) — sanctioned normalization, same family
         # as clickDuration.
-        context = escape(rec["text"])
+        context = _escape_cr(rec["text"])
         duration_str = _format_duration(rec.get("perKeyDelay", 0), warn)
         input_mode = "1"
     elif canonical == "MouseAction":
@@ -773,7 +781,7 @@ def _ordinary_xml(action_type, ordinal, indent_level, duration_str, key_codes_xm
     csn_xml = ""
     if condition_set_name is not None:
         csn_xml = (f"\n          <ConditionSetName xml:space=\"preserve\">"
-                   f"{escape(condition_set_name)}</ConditionSetName>")
+                   f"{_escape_cr(condition_set_name)}</ConditionSetName>")
     action_id = new_guid()
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
@@ -817,12 +825,12 @@ def _launch_xml(rec, ordinal, indent_level, warn):
     Context2, per the ground-truth condition template). Not producible by
     vap_generator.py 2.0.0 — Launch is v1-era, import-proven since 1.x (plan §4)."""
     action_id = new_guid()
-    context = escape(rec.get("executablePath") or "")
+    context = _escape_cr(rec.get("executablePath") or "")
     extra = ""
     if rec.get("arguments") is not None:
-        extra += f"\n          <Context2 xml:space=\"preserve\">{escape(rec['arguments'])}</Context2>"
+        extra += f"\n          <Context2 xml:space=\"preserve\">{_escape_cr(rec['arguments'])}</Context2>"
     if rec.get("workingDirectory") is not None:
-        extra += f"\n          <Context3 xml:space=\"preserve\">{escape(rec['workingDirectory'])}</Context3>"
+        extra += f"\n          <Context3 xml:space=\"preserve\">{_escape_cr(rec['workingDirectory'])}</Context3>"
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
           <PairingSetElse>false</PairingSetElse>
@@ -865,8 +873,8 @@ def _compare_xml(action_type, condition, ordinal, indent_level, pairing, group, 
     action_id = new_guid()
     operator_code = dictionary.operator_index("Text", condition["operator"]["name"])
     vtype_code = dictionary.value_type_code("Text")
-    left_operand = escape(condition["leftOperand"])
-    value = escape(str(condition.get("value", "")))
+    left_operand = _escape_cr(condition["leftOperand"])
+    value = _escape_cr(str(condition.get("value", "")))
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
           <PairingSetElse>false</PairingSetElse>
@@ -947,10 +955,10 @@ def _text_set_xml(rec, ordinal, indent_level):
     Context2 element is emitted only when the record carries a value key (a decoded
     present-but-empty value emits an EMPTY Context2), mirroring the decode binding."""
     action_id = new_guid()
-    context = escape(rec["targetVariable"])
+    context = _escape_cr(rec["targetVariable"])
     extra = ""
     if "value" in rec:
-        extra = f"\n          <Context2 xml:space=\"preserve\">{escape(rec['value'])}</Context2>"
+        extra = f"\n          <Context2 xml:space=\"preserve\">{_escape_cr(rec['value'])}</Context2>"
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
           <PairingSetElse>false</PairingSetElse>
@@ -994,7 +1002,7 @@ def _int_set_xml(xml_type, rec, ordinal, indent_level):
     no Context2 — on the proven DecimalSet skeleton, never mirroring stale slots.
     Serves SetInteger AND SetSmallInt (sanctioned normalization, see _action_xml)."""
     action_id = new_guid()
-    variable = escape(rec["targetVariable"])
+    variable = _escape_cr(rec["targetVariable"])
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
           <PairingSetElse>false</PairingSetElse>
@@ -1030,20 +1038,13 @@ def _int_set_xml(xml_type, rec, ordinal, indent_level):
         </CommandAction>"""
 
 
-def _escape_cr(value):
-    """escape() plus CR as a character reference. A literal CR in element content is
-    normalized to LF by every XML parser (XML 1.0 sec 2.11), so CRLF line endings in a
-    file-bound string would silently become LF. VA's own export writes &#xD;&#xA;."""
-    return escape(value).replace("\r", "&#xD;")
-
-
 def _date_set_xml(rec, ordinal, indent_level):
     """DateSet (write-date-time export, VA 2.2.0.0): target variable in
     ConditionSetName (xml:space=preserve), X = value-source mode: 0 = current date/time
     local, 1 = UTC — the two sampled modes (routing refused the rest). Element order
     verbatim from the export; DateContext1/2 stay at the .NET default the samples carry."""
     action_id = new_guid()
-    variable = escape(rec["targetVariable"])
+    variable = _escape_cr(rec["targetVariable"])
     mode = rec["valueSourceMode"]
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
@@ -1129,7 +1130,7 @@ def _decimal_set_xml(rec, ordinal, indent_level):
     <Context> element. Carriers CONFIRMED by the 2026-07-12 VoiceAttack import probe
     (dictionary 0.4.1 SetDecimal note)."""
     action_id = new_guid()
-    variable = escape(rec["targetVariable"])
+    variable = _escape_cr(rec["targetVariable"])
     value = _format_decimal(rec["value"])
     return f"""        <CommandAction>
           <PairingSet>false</PairingSet>
